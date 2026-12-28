@@ -28,6 +28,9 @@ func (d Date) String() string {
 	return d.t.Format(dateLayout)
 }
 
+// Time mengembalikan tengah malam UTC pada tanggal ini.
+func (d Date) Time() time.Time { return d.t }
+
 func (d Date) IsZero() bool           { return d.t.IsZero() }
 func (d Date) Compare(other Date) int { return d.t.Compare(other.t) }
 func (d Date) AddDays(n int) Date     { return Date{d.t.AddDate(0, 0, n)} }

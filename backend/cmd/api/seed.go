@@ -9,9 +9,18 @@ import (
 	"service-alat-berat/internal/usecase"
 )
 
-// seed mengisi akun awal dan data contoh karena penyimpanan memory selalu mulai kosong.
-func seed(ctx context.Context, c config.Config, users usecase.UserRepository, roles usecase.RoleRepository,
-	units usecase.UnitRepository, orders usecase.OrderRepository, h usecase.PasswordHasher) error {
+// seed mengisi akun awal dan data contoh, hanya bila penyimpanan masih kosong.
+func seed(ctx context.Context, c config.Config, st store, h usecase.PasswordHasher) error {
+	return st.tx.WithinTx(ctx, func(ctx context.Context) error {
+		existing, err := st.roles.List(ctx)
+		if err != nil || len(existing) > 0 {
+			return err
+		}
+		return seedAll(ctx, c, st, h)
+	})
+}
+
+func seedAll(ctx context.Context, c config.Config, st store, h usecase.PasswordHasher) error {
 	var mechanicID int64
 	for _, s := range []struct {
 		role           domain.Role
@@ -27,7 +36,7 @@ func seed(ctx context.Context, c config.Config, users usecase.UserRepository, ro
 		if err := domain.ValidatePassword(s.password); err != nil {
 			return err
 		}
-		role, err := roles.Create(ctx, s.role)
+		role, err := st.roles.Create(ctx, s.role)
 		if err != nil {
 			return err
 		}
@@ -35,13 +44,13 @@ func seed(ctx context.Context, c config.Config, users usecase.UserRepository, ro
 		if err != nil {
 			return err
 		}
-		u, err := users.Create(ctx, domain.User{Name: s.name, Username: s.username, PasswordHash: hash, RoleID: role.ID, Active: true})
+		u, err := st.users.Create(ctx, domain.User{Name: s.name, Username: s.username, PasswordHash: hash, RoleID: role.ID, Active: true})
 		if err != nil {
 			return err
 		}
 		mechanicID = u.ID
 	}
-	return seedSamples(ctx, units, orders, mechanicID)
+	return seedSamples(ctx, st.units, st.orders, mechanicID)
 }
 
 func seedSamples(ctx context.Context, units usecase.UnitRepository, orders usecase.OrderRepository, mechanicID int64) error {

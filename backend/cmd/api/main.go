@@ -9,7 +9,6 @@ import (
 
 	"service-alat-berat/internal/config"
 	delivery "service-alat-berat/internal/delivery/http"
-	"service-alat-berat/internal/repository/memory"
 	"service-alat-berat/internal/security"
 	"service-alat-berat/internal/usecase"
 )
@@ -33,10 +32,14 @@ func run() error {
 		return err
 	}
 	hasher := security.Bcrypt{}
-	users, roles := memory.NewUserRepository(), memory.NewRoleRepository()
-	units, orders := memory.NewUnitRepository(), memory.NewOrderRepository()
-	tx := memory.NewTxManager(units, orders)
-	if err := seed(context.Background(), cfg, users, roles, units, orders, hasher); err != nil {
+	ctx := context.Background()
+	st, err := openStore(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	defer st.close()
+	users, roles, units, orders, tx := st.users, st.roles, st.units, st.orders, st.tx
+	if err := seed(ctx, cfg, st, hasher); err != nil {
 		return fmt.Errorf("data awal (cek SEED_* di .env): %w", err)
 	}
 	auth, err := usecase.NewAuth(users, roles, hasher, tokens, security.NewLimiter(5, 5*time.Minute))
@@ -52,6 +55,7 @@ func run() error {
 	}
 	srv := &http.Server{Addr: cfg.Addr, Handler: h.Routes(), ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: time.Minute}
+	log.Printf("penyimpanan: %s", cfg.DBDriver)
 	log.Printf("server berjalan di http://%s", cfg.Addr)
 	return srv.ListenAndServe()
 }
